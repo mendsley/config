@@ -18,6 +18,11 @@ vim.opt.tabstop = 4
 vim.opt.shiftwidth = 4
 vim.opt.cindent = true
 
+-- line endings: default to unix (Windows defaults to "dos,unix"), but still
+-- detect and preserve CRLF in existing files
+vim.opt.fileformats = { "unix", "dos" }
+vim.opt.fileformat = "unix"
+
 -- line numbers
 vim.opt.number = true
 
