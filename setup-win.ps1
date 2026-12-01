@@ -132,6 +132,9 @@ if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
 	Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
 }
 
+# install git before anything else (needed to add buckets)
+scoop install git
+
 $packagesJson = Get-Content -Path "$PSScriptRoot\packages.json" -Raw | ConvertFrom-Json
 foreach ($bucket in $packagesJson.buckets) {
 	scoop bucket add $bucket
