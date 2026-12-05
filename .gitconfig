@@ -14,6 +14,7 @@
 	current = green bold
 [alias]
 	lp = log --pretty=format:'%C(yellow dim)%h%Creset %C(cyan)%an%Creset %s'
+	lpd = log --pretty=format:'%aD %C(yellow dim)%h%Creset %C(cyan)%an%Creset %s'
 	df = diff --word-diff=color
 	dt = difftool
 	mt = mergetool
@@ -62,3 +63,5 @@
 	smudge = git-lfs smudge -- %f
 	process = git-lfs filter-process
 	required = true
+[credential "helperselector"]
+	selected = wincred
