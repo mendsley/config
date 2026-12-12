@@ -15,14 +15,20 @@ function Test-Administrator {
 	$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# Run administrator tasks first
-if (-not (Test-Administrator)) {
-	Write-Host "Elevating to run admin commands..."
-	$adminScript = "-File $($PSCommandPath) -AdminOnly"
-	Start-Process -Wait -Verb RunAs powershell.exe -ArgumentList $adminScript
-}
-
 if ($AdminOnly) {
+	# Keep the elevated window open on failure so the error can be read
+	trap {
+		Write-Host -ForegroundColor Red "Admin setup failed: $_"
+		Read-Host "Press Enter to close" | Out-Null
+		exit 1
+	}
+
+	# Pick up PATH changes made by the non-admin phase (scoop shims)
+	$env:PATH = @(
+		[Environment]::GetEnvironmentVariable("PATH", "Machine"),
+		[Environment]::GetEnvironmentVariable("PATH", "User")
+	) -join ';'
+
 	# Switch local machine policy
 	Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope LocalMachine
 
@@ -156,6 +162,17 @@ foreach ($package in $packagesJson.admin_packages) {
 	gsudo scoop install --global $package
 }
 
+# Run administrator tasks. These need the packages above (gpg4win), so they
+# can't run any earlier on a fresh machine.
+if (-not (Test-Administrator)) {
+	Write-Host "Elevating to run admin commands..."
+	$adminArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -AdminOnly"
+	$adminProcess = Start-Process -Wait -PassThru -Verb RunAs powershell.exe -ArgumentList $adminArgs
+	if ($adminProcess.ExitCode -ne 0) {
+		throw "Admin setup failed with exit code $($adminProcess.ExitCode)"
+	}
+}
+
 # Put git's cmd dir ahead of scoop\shims on PATH. Scoop's git manifest only
 # shims git.exe (ScoopInstaller/Main#8520), and the shim pops a console window
 # when git is launched by a process without one (e.g. bd).
@@ -199,7 +216,7 @@ if (-not (Get-Command goup -ErrorAction SilentlyContinue)) {
 	if ($currentPath -notlike "*$goupGoPath*") {
 		[Environment]::SetEnvironmentVariable("PATH", "$currentPath;$goupGoPath", "User")
 	}
-	$env:PATH += ";goupGoPath"
+	$env:PATH += ";$goupGoPath"
 }
 
 # Install go
@@ -333,21 +350,32 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
 # Claude Code settings
 $claudeSettingsPath = "$env:USERPROFILE\.claude\settings.json"
 $statuslinePath = "$env:USERPROFILE\.claude\statusline.py" -replace '\\', '/'
-$claudeSettings = @{}
+$claudeSettings = $null
 if (Test-Path $claudeSettingsPath) {
-	$claudeSettings = Get-Content -Path $claudeSettingsPath -Raw | ConvertFrom-Json -AsHashtable
+	$claudeSettings = Get-Content -Path $claudeSettingsPath -Raw | ConvertFrom-Json
 }
-$claudeSettings['statusLine'] = @{
-	type = 'command'
-	command = "python $statuslinePath"
+if ($null -eq $claudeSettings) {
+	$claudeSettings = New-Object PSObject
 }
-$claudeSettings | ConvertTo-Json -Depth 10 | Set-Content -Path $claudeSettingsPath -Encoding UTF8
+Add-Member `
+	-Force `
+	-InputObject $claudeSettings `
+	-MemberType NoteProperty `
+	-Name "statusLine" `
+	-Value ([ordered]@{
+		type = 'command'
+		command = "python $statuslinePath"
+	}) `
+	;
+# WriteAllText rather than Set-Content: Windows PowerShell 5.1 would add a BOM
+New-Item -ItemType Directory -Path (Split-Path -Path $claudeSettingsPath -Parent) -Force | Out-Null
+[System.IO.File]::WriteAllText($claudeSettingsPath, ($claudeSettings | ConvertTo-Json -Depth 10))
 
 # Replace origin with SSH remote (if needed)
-$originUrl = git remote get-url origin 2>$null
+$originUrl = git -C $PSScriptRoot remote get-url origin 2>$null
 if ($originUrl -ne "git@github.com:mendsley/config") {
-	git remote rm origin
-	git remote add origin git@github.com:mendsley/config
+	git -C $PSScriptRoot remote rm origin
+	git -C $PSScriptRoot remote add origin git@github.com:mendsley/config
 }
 
 $gitVimPath = "$env:GIT_INSTALL_ROOT\usr\bin\vim.exe"
