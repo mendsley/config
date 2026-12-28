@@ -135,9 +135,11 @@ require("lazy").setup({
 			local cmp = require("cmp")
 
 			cmp.setup({
+				-- <CR> only accepts an explicitly selected item, otherwise it is a newline
+				preselect = cmp.PreselectMode.None,
 				mapping = {
 					["<C-Space>"] = cmp.mapping.complete(),
-					["<CR>"] = cmp.mapping.confirm({ select = true }),
+					["<CR>"] = cmp.mapping.confirm({ select = false }),
 					["<Tab>"] = cmp.mapping.select_next_item(),
 					["<S-Tab>"] = cmp.mapping.select_prev_item(),
 				},
